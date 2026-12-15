@@ -23,7 +23,7 @@
 # ---------------------------------------------------------------------------
 # Build stage — mirror upstream's bun build from a pinned tag.
 # ---------------------------------------------------------------------------
-FROM oven/bun:1.4.4 AS builder
+FROM oven/bun:1.4.5 AS builder
 WORKDIR /src
 
 # Pin to the commit of an OpenChamber release tag, so a moved tag can't
@@ -51,7 +51,7 @@ RUN bun run build:web
 # ---------------------------------------------------------------------------
 # Runtime stage.
 # ---------------------------------------------------------------------------
-FROM oven/bun:1.4.4 AS runtime
+FROM oven/bun:1.4.5 AS runtime
 WORKDIR /home/openchamber
 
 ENV DEBIAN_FRONTEND=noninteractive \
