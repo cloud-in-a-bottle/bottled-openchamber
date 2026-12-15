@@ -28,8 +28,8 @@ WORKDIR /src
 
 # Pin to the commit of an OpenChamber release tag, so a moved tag can't
 # change what we build. Bump the sha and the tag comment together.
-# v2.6.1
-ARG OPENCHAMBER_REF=ce853f415704d1bfe8d076a5cfb2caabac00fffd
+# v2.9.0
+ARG OPENCHAMBER_REF=6689c0388b2e8763a2092e1c74027c0c95b94eac
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates \
@@ -101,7 +101,7 @@ RUN npm config set prefix /home/openchamber/.npm-global \
              /home/openchamber/.local \
              /home/openchamber/.config \
              /home/openchamber/.ssh \
- && npm install -g @opencode/cli@2.2.5 \
+ && npm install -g @opencode/cli@2.4.4 \
  && opencode --version
 USER root
 
