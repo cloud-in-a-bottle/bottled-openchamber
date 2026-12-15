@@ -24,5 +24,6 @@ def _seed_secrets(stack: OpenhostStack) -> None:
 @pytest.fixture(scope="session")
 def stack() -> Iterator[OpenhostStack]:
     """Builds the Dockerfile and deploys the app through the real router; returns once the app is running."""
-    with OpenhostStack(pre_deploy=_seed_secrets) as s:
+    # OpenChamber's source build (bun install + web build) can take longer than the default 5 minutes.
+    with OpenhostStack(pre_deploy=_seed_secrets, deploy_timeout=900) as s:
         yield s
