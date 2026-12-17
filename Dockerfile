@@ -46,7 +46,9 @@ RUN bun install --frozen-lockfile --ignore-scripts
 # The server imports @openchamber/sdk at runtime and --ignore-scripts skips
 # the root postinstall that builds it, so build it explicitly (as upstream).
 RUN bun run --cwd packages/sdk build
-RUN bun run build:web
+# Vite's native workers scale with host CPUs, but CIAB caps this build at
+# 10 GiB. Limit build-only concurrency on large machines (exit 137 on 16 vCPUs).
+RUN RAYON_NUM_THREADS=2 GOMAXPROCS=2 MALLOC_ARENA_MAX=2 bun run build:web
 
 # ---------------------------------------------------------------------------
 # Runtime stage.
