@@ -121,7 +121,16 @@ def test_settings_are_stored_under_app_data(stack: OpenhostStack) -> None:
     assert json.loads(result.stdout).get("themeId") == theme, (
         f"setting not persisted to {settings_file}: {result.stdout[:500]}"
     )
-    subprocess.run(["podman", "restart", stack.container_name], check=True, timeout=60)
+    # pasta can briefly retain the forwarded port after stop. Retry only that
+    # bind failure, without stopping the container a second time.
+    subprocess.run(["podman", "stop", stack.container_name], check=True, timeout=60)
+    for attempt in range(4):
+        start = subprocess.run(["podman", "start", stack.container_name], capture_output=True, text=True, timeout=60)
+        if start.returncode == 0:
+            break
+        if attempt == 3 or "pasta failed" not in start.stderr or "Address already in use" not in start.stderr:
+            raise AssertionError(f"podman start failed: {start.stderr}")
+        time.sleep(1)
     assert _get_json_when_ready(stack, "/api/config/settings").get("themeId") == theme
     assert _get_json_when_ready(stack, "/auth/session").get("authenticated") is True
 
