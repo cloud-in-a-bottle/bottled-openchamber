@@ -53,10 +53,12 @@ def test_browser_owner_and_forged_anonymous_request(stack: OpenhostStack, page: 
     denied = requests.get(
         f"{stack.url}/api/fs/home", headers={"X-OpenHost-Is-Owner": "true"}, allow_redirects=False, timeout=15
     )
-    assert denied.status_code in (302, 303, 307, 401, 403)
+    # Newer routers hide private apps behind a 404 rather than redirecting to login.
+    assert denied.status_code in (302, 303, 307, 401, 403, 404)
     stack.playwright_login(page)
     page.goto(stack.url, wait_until="domcontentloaded")
     page.locator("button:visible").first.wait_for(timeout=60000)
+    assert page.url.startswith(stack.url + "/")
     assert page.evaluate("async () => (await (await fetch('/auth/session')).json()).authenticated")
 
 
@@ -119,6 +121,9 @@ def test_settings_are_stored_under_app_data(stack: OpenhostStack) -> None:
     assert json.loads(result.stdout).get("themeId") == theme, (
         f"setting not persisted to {settings_file}: {result.stdout[:500]}"
     )
+    subprocess.run(["podman", "restart", stack.container_name], check=True, timeout=60)
+    assert _get_json_when_ready(stack, "/api/config/settings").get("themeId") == theme
+    assert _get_json_when_ready(stack, "/auth/session").get("authenticated") is True
 
 
 def test_private_relay_is_off(stack: OpenhostStack) -> None:
