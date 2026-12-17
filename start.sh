@@ -207,6 +207,13 @@ echo "[start.sh] Starting OpenChamber on 127.0.0.1:$UPSTREAM_PORT (no UI passwor
 # (api.openchamber.dev, for the iOS app) is off too.
 RELAY_DISABLED_URL="ws://127.0.0.1:9/relay-disabled-by-openhost"
 
+# Without a UI password, OpenChamber (since v2.9.0) refuses any Host header
+# a public DNS zone could serve (its DNS-rebinding guard), which includes our
+# own app hostname: nginx forwards the router's external host. The only
+# opt-in is OPENCHAMBER_LAN_URL, whose hostname the guard trusts. The router
+# serves us at <app name>.<zone domain>.
+APP_ORIGIN="https://${OPENHOST_APP_NAME:-openchamber}.${OPENHOST_ZONE_DOMAIN:-localhost}"
+
 gosu "$APP_USER" env \
     HOME="$PERSIST_HOME" \
     PATH="$BASE_HOME/.npm-global/bin:/usr/local/bin:/usr/bin:/bin" \
@@ -216,6 +223,7 @@ gosu "$APP_USER" env \
     OPENCODE_CONFIG_DIR="$PERSIST_HOME/.config/opencode" \
     OPENCHAMBER_RELAY_URL="$RELAY_DISABLED_URL" \
     OPENCHAMBER_PUSH_RELAY_DISABLED=true \
+    OPENCHAMBER_LAN_URL="$APP_ORIGIN" \
     ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}" \
     bash -c "cd '$BASE_HOME' && exec bun packages/web/bin/cli.js serve --foreground --host 127.0.0.1 --port '$UPSTREAM_PORT'" \
     &

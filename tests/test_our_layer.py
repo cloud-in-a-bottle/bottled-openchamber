@@ -14,6 +14,7 @@ from typing import Any
 
 import requests
 from openhost_test_harness import OpenhostStack
+from playwright.sync_api import Page
 
 COLD_START_MARKER = "OpenChamber is starting"
 
@@ -47,6 +48,52 @@ def test_owner_lands_in_app_without_login(stack: OpenhostStack) -> None:
     )
 
 
+def test_browser_owner_and_forged_anonymous_request(stack: OpenhostStack, page: Page) -> None:
+    _get_json_when_ready(stack, "/auth/session")
+    denied = requests.get(
+        f"{stack.url}/api/fs/home", headers={"X-OpenHost-Is-Owner": "true"}, allow_redirects=False, timeout=15
+    )
+    # Newer routers hide private apps behind a 404 rather than redirecting to login.
+    assert denied.status_code in (302, 303, 307, 401, 403, 404)
+    stack.playwright_login(page)
+    page.goto(stack.url, wait_until="domcontentloaded")
+    page.locator("button:visible").first.wait_for(timeout=60000)
+    assert page.url.startswith(stack.url + "/")
+    assert page.evaluate("async () => (await (await fetch('/auth/session')).json()).authenticated")
+
+
+def test_non_localhost_forwarded_host(stack: OpenhostStack) -> None:
+    # The harness zone ends in .localhost, which upstream always allows. Boot the
+    # same image with a production-shaped zone and send the headers nginx sees.
+    def podman(*args: str) -> str:
+        return subprocess.check_output(["podman", *args], text=True, timeout=60).strip()
+
+    image = podman("inspect", "--format", "{{.Image}}", stack.container_name)
+    container = podman(
+        "run", "-d", "-p", "127.0.0.1::8080", "-e", "OPENHOST_APP_NAME=studio",
+        "-e", "OPENHOST_ZONE_DOMAIN=demo.example.org", image,
+    )
+    try:
+        url = f"http://{podman('port', container, '8080/tcp')}/auth/session"
+        headers = {"X-OpenHost-Is-Owner": "true", "X-Forwarded-Host": "studio.demo.example.org"}
+        deadline = time.monotonic() + 120
+        while True:
+            try:
+                response = requests.get(url, headers=headers, timeout=10)
+                if response.status_code == 200 and COLD_START_MARKER not in response.text:
+                    assert response.json()["authenticated"] is True
+                    break
+                assert response.status_code != 403, response.text[:300]
+            except requests.ConnectionError:
+                pass
+            assert time.monotonic() < deadline, "public host never became ready"
+            time.sleep(1)
+        headers["X-Forwarded-Host"] = "other.demo.example.org"
+        assert requests.get(url, headers=headers, timeout=10).status_code == 403
+    finally:
+        podman("rm", "-fv", container)
+
+
 def test_container_refuses_requests_without_owner_header(stack: OpenhostStack) -> None:
     _get_json_when_ready(stack, "/auth/session")
     # stack.app_url bypasses the router, so nothing stamps the owner header.
@@ -74,6 +121,9 @@ def test_settings_are_stored_under_app_data(stack: OpenhostStack) -> None:
     assert json.loads(result.stdout).get("themeId") == theme, (
         f"setting not persisted to {settings_file}: {result.stdout[:500]}"
     )
+    subprocess.run(["podman", "restart", stack.container_name], check=True, timeout=60)
+    assert _get_json_when_ready(stack, "/api/config/settings").get("themeId") == theme
+    assert _get_json_when_ready(stack, "/auth/session").get("authenticated") is True
 
 
 def test_private_relay_is_off(stack: OpenhostStack) -> None:
